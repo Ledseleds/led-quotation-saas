@@ -1,0 +1,65 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: led-quotation-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: led_user
+      POSTGRES_PASSWORD: led_password_change_in_production
+      POSTGRES_DB: led_quotation_saas
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U led_user -d led_quotation_saas"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Next.js Application
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: led-quotation-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://led_user:led_password_change_in_production@postgres:5432/led_quotation_saas?schema=public
+      JWT_SECRET: your-super-secret-jwt-key-change-in-production
+      NEXTAUTH_URL: http://localhost:3000
+      NEXTAUTH_SECRET: your-nextauth-secret-key
+      NODE_ENV: production
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./uploads:/app/uploads
+    command: sh -c "npx prisma migrate deploy && node server.js"
+
+  # Prisma Studio (Optional - for development)
+  prisma-studio:
+    image: node:18-alpine
+    container_name: led-quotation-studio
+    working_dir: /app
+    ports:
+      - "5555:5555"
+    environment:
+      DATABASE_URL: postgresql://led_user:led_password_change_in_production@postgres:5432/led_quotation_saas?schema=public
+    volumes:
+      - ./prisma:/app/prisma
+      - ./node_modules:/app/node_modules
+    command: npx prisma studio --port 5555 --browser none
+    depends_on:
+      - postgres
+    profiles:
+      - dev
+
+volumes:
+  postgres_data:
+    driver: local
